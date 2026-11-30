@@ -14,6 +14,7 @@ import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
@@ -58,7 +59,10 @@ public class SettingsFragment extends Fragment {
                 v -> enableNotifications());
         row(R.id.s_test, R.drawable.ic_clock, "Send a test reminder", "Shows how a LifePocket reminder looks",
                 v -> sendTest());
-        row(R.id.s_theme, R.drawable.ic_tune, "Theme", "Light · dark theme coming soon", null);
+        int mode = Prefs.getTheme(requireContext());
+        row(R.id.s_theme, R.drawable.ic_tune, "Theme",
+                mode == AppCompatDelegate.MODE_NIGHT_YES ? "Dark" : mode == AppCompatDelegate.MODE_NIGHT_NO ? "Light"
+                        : "System default", v -> chooseTheme());
         row(R.id.s_samples, R.drawable.ic_list, "Load sample data", "Adds 8 demo items", v -> {
             ItemStore.get(requireContext()).loadSamples();
             snack("Sample items added");
@@ -112,6 +116,21 @@ public class SettingsFragment extends Fragment {
         } else {
             snack("Test reminder sent — check your notifications");
         }
+    }
+
+    private void chooseTheme() {
+        final int[] modes = {AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
+                AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_YES};
+        int cur = Prefs.getTheme(requireContext());
+        int checked = cur == AppCompatDelegate.MODE_NIGHT_NO ? 1 : cur == AppCompatDelegate.MODE_NIGHT_YES ? 2 : 0;
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Theme")
+                .setSingleChoiceItems(new String[]{"System default", "Light", "Dark"}, checked, (d, which) -> {
+                    Prefs.setTheme(requireContext(), modes[which]);
+                    d.dismiss();
+                    AppCompatDelegate.setDefaultNightMode(modes[which]);
+                })
+                .show();
     }
 
     private void confirmClear() {

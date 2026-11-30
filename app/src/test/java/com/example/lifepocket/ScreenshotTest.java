@@ -10,6 +10,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Looper;
 import android.view.View;
+import android.widget.TextView;
 
 import androidx.test.core.app.ApplicationProvider;
 
@@ -27,6 +28,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 import java.io.File;
@@ -87,6 +89,20 @@ public class ScreenshotTest {
         ItemStore.get(ctx).clear();
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
         snap(a, "07_today_empty");
+    }
+
+    @Test
+    public void smartCapture() throws Exception {
+        Activity a = Robolectric.buildActivity(AddEditActivity.class).setup().get();
+        ((TextView) a.findViewById(R.id.title_input)).setText("Pay hostel fee friday 6pm urgent");
+        snap(a, "08_smart_capture");
+    }
+
+    @Test
+    public void todayDark() throws Exception {
+        RuntimeEnvironment.setQualifiers("+night");
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        snap(a, "09_today_dark");
     }
 
     private static void snap(Activity a, String name) throws Exception {

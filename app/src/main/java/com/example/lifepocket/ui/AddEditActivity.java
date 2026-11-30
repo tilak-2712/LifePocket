@@ -1,6 +1,9 @@
 package com.example.lifepocket.ui;
 
+import android.Manifest;
+import android.os.Build;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.text.format.DateFormat;
@@ -10,6 +13,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.lifepocket.R;
@@ -17,7 +22,9 @@ import com.example.lifepocket.data.ItemStore;
 import com.example.lifepocket.model.ItemType;
 import com.example.lifepocket.model.LifeItem;
 import com.example.lifepocket.model.Priority;
+import com.example.lifepocket.notifications.NotificationHelper;
 import com.example.lifepocket.util.DateUtils;
+import com.example.lifepocket.util.SmartParser;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.chip.Chip;
@@ -29,7 +36,9 @@ import com.google.android.material.textfield.TextInputLayout;
 import com.google.android.material.timepicker.MaterialTimePicker;
 import com.google.android.material.timepicker.TimeFormat;
 
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 import java.util.TimeZone;
 
 public class AddEditActivity extends AppCompatActivity {
@@ -50,6 +59,20 @@ public class AddEditActivity extends AppCompatActivity {
     // Picked values (date = local midnight millis, time = minutes of day)
     private Long pickedDate;
     private Integer pickedMinutes;
+
+    // Smart capture
+    private View smartCard;
+    private TextView smartText;
+    private SmartParser.Result smart;
+    private boolean typeTouched, priorityTouched;
+
+    private final ActivityResultLauncher<String> notifPermission =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (!granted) {
+                    Toast.makeText(this, "Notifications are blocked, so reminders won't show. "
+                            + "Enable them in Settings.", Toast.LENGTH_LONG).show();
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -75,6 +98,12 @@ public class AddEditActivity extends AppCompatActivity {
         reminderSwitch = findViewById(R.id.reminder_switch);
         reminderHint = findViewById(R.id.reminder_hint);
         findViewById(R.id.save_btn).setOnClickListener(v -> save());
+        smartCard = findViewById(R.id.smart_card);
+        smartText = findViewById(R.id.smart_text);
+        findViewById(R.id.smart_apply).setOnClickListener(v -> applySmart(true));
+        for (int pid : new int[]{R.id.prio_low, R.id.prio_medium, R.id.prio_high}) {
+            findViewById(pid).setOnClickListener(v -> priorityTouched = true);
+        }
 
         buildTypeChips();
         setupRow(findViewById(R.id.row_date), R.drawable.ic_event, getString(R.string.due_date), this::pickDate);
@@ -89,7 +118,7 @@ public class AddEditActivity extends AppCompatActivity {
 
         titleInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { titleLayout.setError(null); }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { titleLayout.setError(null); updateSmart(); }
             @Override public void afterTextChanged(Editable s) {}
         });
 
@@ -113,6 +142,82 @@ public class AddEditActivity extends AppCompatActivity {
             titleInput.requestFocus();
             getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         }
+
+        // Ask for notification permission at the moment the user turns reminders on (Android 13+).
+        reminderSwitch.setOnCheckedChangeListener((b, on) -> {
+            if (on) ensureNotificationPermission();
+        });
+    }
+
+    private void ensureNotificationPermission() {
+        if (NotificationHelper.canNotify(this)) return;
+        if (Build.VERSION.SDK_INT >= 33) {
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
+        } else {
+            Toast.makeText(this, "Notifications are off in system settings.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ---- Smart capture -------------------------------------------------------------------
+
+    private ItemType currentType() {
+        int id = typeGroup.getCheckedChipId();
+        return id == View.NO_ID ? null : (ItemType) typeGroup.findViewById(id).getTag();
+    }
+
+    private Priority currentPriority() {
+        int p = priorityGroup.getCheckedButtonId();
+        return p == R.id.prio_low ? Priority.LOW : p == R.id.prio_high ? Priority.HIGH : Priority.MEDIUM;
+    }
+
+    private boolean needsApply(SmartParser.Result r) {
+        if (r.date != null && !r.date.equals(pickedDate)) return true;
+        if (r.minutes != null && !r.minutes.equals(pickedMinutes)) return true;
+        if (r.priority != null && r.priority != currentPriority()) return true;
+        return r.type != null && r.type != currentType();
+    }
+
+    private void updateSmart() {
+        if (isEdit || smartCard == null) return;
+        String text = titleInput.getText() == null ? "" : titleInput.getText().toString();
+        smart = text.trim().isEmpty() ? null : SmartParser.parse(text, System.currentTimeMillis());
+        if (smart == null || !needsApply(smart)) {
+            smartCard.setVisibility(View.GONE);
+            return;
+        }
+        List<String> parts = new ArrayList<>();
+        if (smart.type != null) parts.add(smart.type.label);
+        if (smart.date != null) {
+            parts.add(DateUtils.relativeDay(smart.date) + (smart.minutes == null ? ""
+                    : ", " + DateUtils.time(smart.date + smart.minutes * 60_000L)));
+        }
+        if (smart.priority != null) parts.add(smart.priority.label + " priority");
+        smartText.setText(TextUtils.join(" · ", parts));
+        smartCard.setVisibility(View.VISIBLE);
+    }
+
+    /** force = user tapped Apply; otherwise (auto on Save) never override fields they set by hand. */
+    private void applySmart(boolean force) {
+        SmartParser.Result r = smart;
+        if (r == null) return;
+        if (r.date != null) {
+            pickedDate = r.date;
+            pickedMinutes = r.minutes;
+        }
+        if (r.type != null && (force || !typeTouched)) {
+            for (int i = 0; i < typeGroup.getChildCount(); i++) {
+                Chip c = (Chip) typeGroup.getChildAt(i);
+                if (c.getTag() == r.type) c.setChecked(true);
+            }
+        }
+        if (r.priority != null && (force || !priorityTouched)) {
+            priorityGroup.check(r.priority == Priority.LOW ? R.id.prio_low
+                    : r.priority == Priority.HIGH ? R.id.prio_high : R.id.prio_medium);
+        }
+        titleInput.setText(r.title);
+        titleInput.setSelection(r.title.length());
+        updateDateTime();
+        if (reminderSwitch.isEnabled()) reminderSwitch.setChecked(true);
     }
 
     private void buildTypeChips() {
@@ -126,6 +231,7 @@ public class AddEditActivity extends AppCompatActivity {
             c.setChipIconVisible(true);
             c.setCheckedIconVisible(false);
             c.setChecked(t == item.itemType);
+            c.setOnClickListener(v -> typeTouched = true);
             typeGroup.addView(c);
         }
     }
@@ -201,6 +307,7 @@ public class AddEditActivity extends AppCompatActivity {
     }
 
     private void save() {
+        if (smartCard.getVisibility() == View.VISIBLE && pickedDate == null) applySmart(false);
         String title = titleInput.getText() == null ? "" : titleInput.getText().toString().trim();
         if (title.isEmpty()) {
             titleLayout.setError(getString(R.string.title_required));

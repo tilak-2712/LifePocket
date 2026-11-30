@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.example.lifepocket.model.ItemType;
+import com.example.lifepocket.notifications.ReminderScheduler;
 import com.example.lifepocket.model.LifeItem;
 import com.example.lifepocket.model.Priority;
 import com.example.lifepocket.util.DateUtils;
@@ -28,12 +29,14 @@ public final class ItemStore {
 
     private static ItemStore instance;
 
+    private final Context app;
     private final SharedPreferences prefs;
     private final List<LifeItem> items = new ArrayList<>();
     private long nextId = 1;
 
     private ItemStore(Context context) {
-        prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        app = context.getApplicationContext();
+        prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         load();
     }
 
@@ -131,6 +134,7 @@ public final class ItemStore {
             items.set(items.indexOf(existing), item);
         }
         persist();
+        ReminderScheduler.sync(app, item);
         return item;
     }
 
@@ -141,6 +145,7 @@ public final class ItemStore {
         i.completedAtMillis = completed ? System.currentTimeMillis() : null;
         i.updatedAtMillis = System.currentTimeMillis();
         persist();
+        ReminderScheduler.sync(app, i);
     }
 
     public void delete(long id) {
@@ -148,12 +153,14 @@ public final class ItemStore {
         if (i != null) {
             items.remove(i);
             persist();
+            ReminderScheduler.cancel(app, id);
         }
     }
 
     public void clear() {
         items.clear();
         persist();
+        ReminderScheduler.cancelAll(app);
     }
 
     public void loadSamples() {

@@ -3,20 +3,27 @@
 A personal life assistant for remembering everyday commitments: tasks, reminders, appointments, shopping, and payments/deadlines.
 This is an Android mini-project for the Mobile Application Development Lab, built with **Java + XML** in a standard Android Studio (Gradle) layout.
 
-> **Status: UI prototype (First Review).** Every screen from the PRD is built and navigable, using sample data.
-> Data is saved on the device with a simple local store. Room, WorkManager-scheduled reminders, and MVVM come in the next phases (see the PRD).
+> **Status: final build (Second Review).** A complete, working offline app: all PRD screens, real scheduled reminders, and smart capture.
+
+## Why LifePocket is different (USPs)
+
+1. **Smart capture: one sentence, fully filled in.** Type *"Pay hostel fee friday 6pm urgent"* and LifePocket detects the type (Payment/Deadline), the date and time, the priority, and switches the reminder on. It understands today / tomorrow / weekdays / "in 2 hours" / "in 3 days" / "8:30am" / "at 5". It's rule-based and fully offline, with no AI service or internet. Covered by unit tests.
+2. **Reminders you can act on without opening the app.** Each reminder notification has **Done** and **Snooze 1h** buttons, and tapping it opens the item. Reminders are scheduled with WorkManager, one per item, and are cancelled automatically when the item is completed, deleted or edited (and restored on Undo).
+3. **A dashboard that only shows what needs attention.** Overdue (red, with an icon so it isn't colour-only), Today, and Coming up, with a "things need attention" summary.
+4. **Privacy by design.** No account, no analytics, no network and no location. All data stays on the device.
+5. **Polished and accessible.** Material 3, light/dark/system theme, 48dp touch targets, labelled controls, and status not conveyed by colour alone.
 
 ## Screens
 
-| Onboarding | Today | All Items | Add item |
+| Onboarding | Today | Today (dark) | Smart capture |
 |---|---|---|---|
-| ![](docs/screenshots/01_onboarding.png) | ![](docs/screenshots/02_today.png) | ![](docs/screenshots/03_all_items.png) | ![](docs/screenshots/04_add_item.png) |
+| ![](docs/screenshots/01_onboarding.png) | ![](docs/screenshots/02_today.png) | ![](docs/screenshots/09_today_dark.png) | ![](docs/screenshots/08_smart_capture.png) |
 
-| Item detail | Settings | Empty state |
-|---|---|---|
-| ![](docs/screenshots/05_detail.png) | ![](docs/screenshots/06_settings.png) | ![](docs/screenshots/07_today_empty.png) |
+| All Items | Add item | Item detail | Settings |
+|---|---|---|---|
+| ![](docs/screenshots/03_all_items.png) | ![](docs/screenshots/04_add_item.png) | ![](docs/screenshots/05_detail.png) | ![](docs/screenshots/06_settings.png) |
 
-## What works in the prototype
+## Features
 
 - First-run onboarding (2 pages) with **Load sample items**
 - **Today** dashboard: summary card, then Overdue (red), Today, and Coming up sections
@@ -25,6 +32,9 @@ This is an Android mini-project for the Mobile Application Development Lab, buil
 - Tick the checkbox to complete an item, with **Undo** in a Snackbar
 - **Item detail**: Mark complete/active, edit, delete
 - **Settings**: notification permission (Android 13+), send a test reminder (tapping it opens the item), load/clear demo data, replay onboarding
+- **Smart capture** preview card with Apply (auto-applied on Save for fields you did not set by hand)
+- **Real reminders** (WorkManager) with Done / Snooze actions; permission requested when you switch a reminder on
+- **Theme**: System / Light / Dark (Settings)
 - Data persists across app restarts. No internet or login is needed.
 
 ## Run it
@@ -58,18 +68,20 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. You can also 
 ```bash
 ./gradlew testDebugUnitTest
 ```
-Robolectric launches every screen with sample data and saves PNGs to `docs/screenshots/`.
+Runs 20 tests: smart-capture parser rules, the reminder pipeline (save → WorkManager job → notification with Done/Snooze, cancel on complete/delete), and a render of every screen to `docs/screenshots/`.
 
 ## Project structure
 
 ```
 app/src/main/java/com/example/lifepocket
-├── data/ItemStore.java            local store (swapped for Room in Phase 1)
+├── data/ItemStore.java            local store (JSON in SharedPreferences, behind a repository-style API)
 ├── model/                         LifeItem, ItemType, Priority
-├── notifications/                 NotificationHelper (test reminder → item detail)
+├── notifications/                 ReminderScheduler/Worker (WorkManager), NotificationHelper, action receiver
 ├── ui/                            MainActivity, Today/AllItems/Settings fragments,
 │                                  AddEditActivity, DetailActivity, OnboardingActivity, ItemAdapter
-└── util/                          DateUtils, Prefs
+└── util/                          SmartParser, DateUtils, Prefs
 ```
 
-**Tech:** Java 17, AGP 8.9.1, Gradle 8.11.1 (wrapper), minSdk 24, target/compile SDK 35, Material Components 3.
+**Tech:** Java 17, AGP 8.9.1, Gradle 8.11.1 (wrapper), minSdk 24, target/compile SDK 35, Material Components 3, WorkManager 2.9.1.
+
+**Known limits (be upfront in the viva):** reminders use WorkManager, so delivery is approximate (not exact-to-the-minute); storage is a local JSON store rather than Room; there is no cloud sync, recurring reminders, calendar view or widget (listed as future scope in the PRD).
