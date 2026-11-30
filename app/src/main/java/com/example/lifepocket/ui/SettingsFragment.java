@@ -63,17 +63,21 @@ public class SettingsFragment extends Fragment {
         row(R.id.s_theme, R.drawable.ic_tune, "Theme",
                 mode == AppCompatDelegate.MODE_NIGHT_YES ? "Dark" : mode == AppCompatDelegate.MODE_NIGHT_NO ? "Light"
                         : "System default", v -> chooseTheme());
-        row(R.id.s_samples, R.drawable.ic_list, "Load sample data", "Adds 8 demo items", v -> {
+        int count = ItemStore.get(requireContext()).all().size();
+        row(R.id.s_samples, R.drawable.ic_list, "Load sample data",
+                "Adds 8 demo items · " + count + " items on this device now", v -> {
             ItemStore.get(requireContext()).loadSamples();
-            snack("Sample items added");
+            bind();
+            snack("8 sample items added. Open Today to see them");
         });
-        row(R.id.s_clear, R.drawable.ic_delete, "Clear all data", "Removes every item from this device", v -> confirmClear());
+        row(R.id.s_clear, R.drawable.ic_delete, "Clear all data",
+                count + " items stored · tap to remove all", v -> confirmClear());
         row(R.id.s_onboarding, R.drawable.ic_info, "Show onboarding again", "Replay the welcome screens", v -> {
             Prefs.setOnboarded(requireContext(), false);
             startActivity(new Intent(requireContext(), OnboardingActivity.class));
         });
         row(R.id.s_about, R.drawable.ic_check_circle, "LifePocket " + BuildConfig.VERSION_NAME,
-                "Mobile Application Development Lab mini-project · all data stays on your device", null);
+                "Build " + BuildConfig.VERSION_CODE + " · Mobile Application Development Lab mini-project · all data stays on your device", null);
     }
 
     private void row(int id, int icon, String label, String value, View.OnClickListener click) {
@@ -128,6 +132,8 @@ public class SettingsFragment extends Fragment {
                 .setSingleChoiceItems(new String[]{"System default", "Light", "Dark"}, checked, (d, which) -> {
                     Prefs.setTheme(requireContext(), modes[which]);
                     d.dismiss();
+                    android.widget.Toast.makeText(requireContext(), "Theme: "
+                            + new String[]{"System default", "Light", "Dark"}[which], android.widget.Toast.LENGTH_SHORT).show();
                     AppCompatDelegate.setDefaultNightMode(modes[which]);
                 })
                 .show();
@@ -140,6 +146,7 @@ public class SettingsFragment extends Fragment {
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton("Clear all", (d, w) -> {
                     ItemStore.get(requireContext()).clear();
+                    bind();
                     snack("All data cleared");
                 })
                 .show();

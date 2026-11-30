@@ -31,7 +31,7 @@ public class TodayFragment extends Fragment implements ItemAdapter.Listener {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View v = inflater.inflate(R.layout.fragment_today, container, false);
-        ((TextView) v.findViewById(R.id.greeting)).setText(DateUtils.greeting());
+        ((TextView) v.findViewById(R.id.greeting)).setText(DateUtils.greeting() + " 👋");
         ((TextView) v.findViewById(R.id.date)).setText(DateUtils.fullDate(System.currentTimeMillis()));
         list = v.findViewById(R.id.list);
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -55,7 +55,7 @@ public class TodayFragment extends Fragment implements ItemAdapter.Listener {
         List<LifeItem> upcoming = store.upcoming(5);
 
         List<ItemAdapter.Row> rows = new ArrayList<>();
-        rows.add(ItemAdapter.Row.summary(overdue.size(), today.size(), store.completedCount()));
+        rows.add(ItemAdapter.Row.summary(overdue.size(), today.size(), store.completedCount(), store.all().size()));
         addSection(rows, getString(R.string.section_overdue), overdue, true);
         addSection(rows, getString(R.string.section_today), today, false);
         addSection(rows, getString(R.string.section_upcoming), upcoming, false);

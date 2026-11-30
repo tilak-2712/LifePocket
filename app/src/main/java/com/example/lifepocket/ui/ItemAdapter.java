@@ -11,6 +11,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.lifepocket.R;
@@ -20,6 +21,7 @@ import com.example.lifepocket.util.DateUtils;
 import com.google.android.material.card.MaterialCardView;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** One adapter for both screens: summary card, section headers and item cards. */
@@ -40,15 +42,20 @@ public class ItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         final int count;
         final boolean danger;
         final LifeItem item;
-        final int[] stats; // overdue, today, done
+        final int[] stats; // overdue, today, done, total
+        final String sig;  // snapshot taken at creation (items are mutated in place)
 
         private Row(int type, String text, int count, boolean danger, LifeItem item, int[] stats) {
             this.type = type; this.text = text; this.count = count; this.danger = danger;
             this.item = item; this.stats = stats;
+            this.sig = type == TYPE_ITEM
+                    ? item.id + "|" + item.title + "|" + item.status + "|" + item.dueAtMillis + "|"
+                        + item.hasTime + "|" + item.priority + "|" + item.itemType + "|" + item.isReminderEnabled
+                    : type == TYPE_SECTION ? text + "|" + count : Arrays.toString(stats);
         }
 
-        public static Row summary(int overdue, int today, int done) {
-            return new Row(TYPE_SUMMARY, null, 0, false, null, new int[]{overdue, today, done});
+        public static Row summary(int overdue, int today, int done, int total) {
+            return new Row(TYPE_SUMMARY, null, 0, false, null, new int[]{overdue, today, done, total});
         }
 
         public static Row section(String title, int count, boolean danger) {
@@ -68,9 +75,25 @@ public class ItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     public void submit(List<Row> newRows) {
+        final List<Row> old = new ArrayList<>(rows);
+        final List<Row> fresh = new ArrayList<>(newRows);
+        DiffUtil.DiffResult diff = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+            @Override public int getOldListSize() { return old.size(); }
+            @Override public int getNewListSize() { return fresh.size(); }
+            @Override public boolean areItemsTheSame(int o, int n) {
+                Row a = old.get(o), b = fresh.get(n);
+                if (a.type != b.type) return false;
+                if (a.type == TYPE_ITEM) return a.item.id == b.item.id;
+                if (a.type == TYPE_SECTION) return a.text.equals(b.text);
+                return true;
+            }
+            @Override public boolean areContentsTheSame(int o, int n) {
+                return old.get(o).sig.equals(fresh.get(n).sig);
+            }
+        });
         rows.clear();
-        rows.addAll(newRows);
-        notifyDataSetChanged();
+        rows.addAll(fresh);
+        diff.dispatchUpdatesTo(this);
     }
 
     public Row rowAt(int position) {
@@ -99,7 +122,8 @@ public class ItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     static class SummaryVH extends RecyclerView.ViewHolder {
-        final TextView title, sub, overdue, today, done;
+        final TextView title, sub, overdue, today, done, progressLabel;
+        final com.google.android.material.progressindicator.LinearProgressIndicator progress;
 
         SummaryVH(View v) {
             super(v);
@@ -108,6 +132,8 @@ public class ItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             overdue = v.findViewById(R.id.stat_overdue);
             today = v.findViewById(R.id.stat_today);
             done = v.findViewById(R.id.stat_done);
+            progress = v.findViewById(R.id.summary_progress);
+            progressLabel = v.findViewById(R.id.summary_progress_label);
         }
 
         void bind(Row r) {
@@ -119,6 +145,9 @@ public class ItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             overdue.setText(r.stats[0] + "\nOverdue");
             today.setText(r.stats[1] + "\nToday");
             done.setText(r.stats[2] + "\nDone");
+            int total = r.stats[3];
+            progress.setProgress(total == 0 ? 0 : r.stats[2] * 100 / total, true);
+            progressLabel.setText(r.stats[2] + " of " + total + " completed");
         }
     }
 
@@ -150,7 +179,7 @@ public class ItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     class ItemVH extends RecyclerView.ViewHolder {
         final MaterialCardView card;
-        final View iconBg;
+        final View iconBg, accent;
         final ImageView icon;
         final TextView title, typeLabel, due, priority;
         final CheckBox check;
@@ -159,6 +188,7 @@ public class ItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             super(v);
             card = v.findViewById(R.id.card);
             iconBg = v.findViewById(R.id.icon_bg);
+            accent = v.findViewById(R.id.accent);
             icon = v.findViewById(R.id.icon);
             title = v.findViewById(R.id.title);
             typeLabel = v.findViewById(R.id.type_label);
@@ -172,6 +202,7 @@ public class ItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             int color = ContextCompat.getColor(ctx, item.itemType.colorRes);
             int bg = ContextCompat.getColor(ctx, item.itemType.bgColorRes);
             iconBg.setBackgroundTintList(ColorStateList.valueOf(bg));
+            accent.setBackgroundTintList(ColorStateList.valueOf(color));
             icon.setImageResource(item.itemType.iconRes);
             icon.setImageTintList(ColorStateList.valueOf(color));
             icon.setContentDescription(item.itemType.label);
